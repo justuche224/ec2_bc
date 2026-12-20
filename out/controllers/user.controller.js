@@ -1,4 +1,5 @@
 import { UserService } from "../services/user.service.js";
+import { auth } from "../lib/auth.js";
 const userService = UserService.getInstance();
 export class UserController {
     static async getUser(c) {
@@ -138,6 +139,41 @@ export class UserController {
         catch (error) {
             console.error("Error getting profile picture:", error);
             return new Response(error instanceof Error ? error.message : "File not found", { status: 404 });
+        }
+    }
+    static async resendVerificationEmail(c) {
+        try {
+            const adminUser = c.get("user");
+            if (!adminUser || adminUser.role !== "ADMIN") {
+                return c.json({ error: "Unauthorized: Admin access required" }, 403);
+            }
+            const userId = c.req.param("id");
+            const targetUser = await userService.getUser(userId, adminUser.id, true);
+            if (!targetUser) {
+                return c.json({ error: "User not found" }, 404);
+            }
+            if (targetUser.emailVerified) {
+                return c.json({ error: "User email is already verified" }, 400);
+            }
+            const frontendUrl = (process.env.FRONTEND_URL || "https://ecohavest.org").replace(/\/$/, "");
+            await auth.api.sendVerificationEmail({
+                body: {
+                    email: targetUser.email,
+                    callbackURL: `${frontendUrl}/dashboard`,
+                },
+            });
+            return c.json({
+                success: true,
+                message: `Verification email resent to ${targetUser.email}`,
+            }, 200);
+        }
+        catch (error) {
+            console.error("Error resending verification email:", error);
+            return c.json({
+                error: error instanceof Error
+                    ? error.message
+                    : "Failed to resend verification email",
+            }, 500);
         }
     }
 }

@@ -17,4 +17,6 @@ userRouter.delete("/", requireAdmin, UserController.deleteUsers);
 userRouter.put("/:id", UserController.updateUserInfo);
 // Profile picture routes (update only, get is public)
 userRouter.put("/:id/profile-picture", UserController.updateProfilePicture);
+// Resend verification email (admin only)
+userRouter.post("/:id/resend-verification", requireAdmin, UserController.resendVerificationEmail);
 export default userRouter;
