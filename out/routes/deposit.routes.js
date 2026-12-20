@@ -27,6 +27,8 @@ depositRouter.post("/paypal/:id/proof", DepositController.uploadPaypalDepositPro
 depositRouter.post("/bank/:id/proof", DepositController.uploadBankDepositProof);
 // Admin-only deposit management routes
 depositRouter.use("/*", requireAdmin);
+depositRouter.post("/admin/create", DepositController.adminCreateDeposit);
+depositRouter.delete("/admin/:id", DepositController.adminDeleteDeposit);
 depositRouter.get("/all", DepositController.getAllDeposits);
 depositRouter.get("/pending-instructions", DepositController.getDepositsPendingInstructions);
 depositRouter.get("/pending-instructions/detailed", DepositController.getDetailedDepositsPendingInstructions);

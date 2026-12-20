@@ -1085,4 +1085,85 @@ export class DepositController {
       );
     }
   }
+
+  static async adminCreateDeposit(c: Context) {
+    try {
+      const user = c.get("user");
+      if (!user || user.role !== "ADMIN") {
+        return c.json({ error: "Unauthorized: Admin access required" }, 403);
+      }
+
+      const body = await c.req.json<{
+        userId?: string;
+        currency?: "BTC" | "ETH" | "USDT" | "SOL" | "BNB" | "LTC";
+        amount?: string | number;
+        creditBalance?: boolean;
+        createdAt?: string;
+      }>();
+
+      const validCurrencies = ["BTC", "ETH", "USDT", "SOL", "BNB", "LTC"];
+      if (!body.userId || !body.currency || body.amount === undefined) {
+        return c.json(
+          { error: "userId, currency, and amount are required" },
+          400
+        );
+      }
+      if (!validCurrencies.includes(body.currency)) {
+        return c.json({ error: "Invalid currency" }, 400);
+      }
+
+      let parsedDate: Date | undefined;
+      if (body.createdAt) {
+        parsedDate = new Date(body.createdAt);
+        if (Number.isNaN(parsedDate.getTime())) {
+          return c.json({ error: "Invalid createdAt date format" }, 400);
+        }
+      }
+
+      const created = await depositService.adminCreateDeposit({
+        userId: body.userId,
+        currency: body.currency,
+        amount: String(body.amount),
+        creditBalance: body.creditBalance !== false,
+        createdAt: parsedDate,
+      });
+
+      return c.json({ data: created }, 201);
+    } catch (error) {
+      console.error("Error admin-creating deposit:", error);
+      return c.json(
+        {
+          error:
+            error instanceof Error
+              ? error.message
+              : "Failed to create deposit",
+        },
+        400
+      );
+    }
+  }
+
+  static async adminDeleteDeposit(c: Context) {
+    try {
+      const user = c.get("user");
+      if (!user || user.role !== "ADMIN") {
+        return c.json({ error: "Unauthorized: Admin access required" }, 403);
+      }
+
+      const id = c.req.param("id");
+      const result = await depositService.adminDeleteDeposit(id);
+      return c.json(result, 200);
+    } catch (error) {
+      console.error("Error admin-deleting deposit:", error);
+      return c.json(
+        {
+          error:
+            error instanceof Error
+              ? error.message
+              : "Failed to delete deposit",
+        },
+        400
+      );
+    }
+  }
 }

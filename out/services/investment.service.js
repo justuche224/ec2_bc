@@ -151,7 +151,7 @@ export class InvestmentService {
         }
         return { success: true };
     }
-    async adminCreateInvestment(userId, planId, currency, amount) {
+    async adminCreateInvestment(userId, planId, currency, amount, createdAt) {
         const plan = await plansService.getPlan(planId);
         if (!plan) {
             throw new Error("Plan not found");
@@ -160,6 +160,7 @@ export class InvestmentService {
         if (!userRecord) {
             throw new Error("User not found");
         }
+        const targetDate = createdAt !== null && createdAt !== void 0 ? createdAt : new Date();
         const newInvestment = {
             id: uuidv4(),
             userId,
@@ -173,8 +174,8 @@ export class InvestmentService {
             noOfROI: plan.duration,
             profitPercent: plan.percentage,
             nextProfit: 0,
-            createdAt: new Date(),
-            updatedAt: new Date(),
+            createdAt: targetDate,
+            updatedAt: targetDate,
         };
         await db.insert(investments).values(newInvestment);
         return await this.getInvestmentById(newInvestment.id);

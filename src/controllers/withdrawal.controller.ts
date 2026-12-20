@@ -8,6 +8,7 @@ const adminCreateWithdrawalSchema = z.object({
   userId: z.string().min(1, "User ID is required"),
   currency: z.enum(["BTC", "ETH", "USDT", "SOL", "BNB", "LTC"]),
   amount: z.string().min(1, "Amount is required"),
+  createdAt: z.string().optional(),
 });
 
 export class WithdrawalController {
@@ -594,11 +595,19 @@ export class WithdrawalController {
         );
       }
 
-      const { userId, currency, amount } = validationResult.data;
+      const { userId, currency, amount, createdAt } = validationResult.data;
+      let parsedDate: Date | undefined;
+      if (createdAt) {
+        parsedDate = new Date(createdAt);
+        if (Number.isNaN(parsedDate.getTime())) {
+          return c.json({ error: "Invalid createdAt date format" }, 400);
+        }
+      }
       const withdrawal = await withdrawalService.adminCreateWithdrawal(
         userId,
         currency,
-        amount
+        amount,
+        parsedDate
       );
 
       return c.json({ data: withdrawal }, 201);

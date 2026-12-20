@@ -1,6 +1,6 @@
 import { eq, desc, sql, and } from "drizzle-orm";
 import db from "../db/index.js";
-import { deposit, user, cashapp, paypal, bank } from "../db/schema.js";
+import { deposit, user, cashapp, paypal, bank, systemWallet } from "../db/schema.js";
 import { BalanceService } from "./balance.service.js";
 import { config } from "../config/index.js";
 import { mailService } from "./mail.service.js";
@@ -1101,5 +1101,75 @@ export class DepositService {
                 total: cashappDeposits.length + paypalDeposits.length + bankDeposits.length,
             },
         };
+    }
+    /**
+     * Admin: Create a (possibly backdated) APPROVED deposit for a user and optionally credit their balance.
+     */
+    async adminCreateDeposit(params) {
+        var _a;
+        const userRecord = await this.getUserById(params.userId);
+        if (!userRecord) {
+            throw new Error("User not found");
+        }
+        const numericAmount = parseFloat(params.amount);
+        if (Number.isNaN(numericAmount) || numericAmount <= 0) {
+            throw new Error("Amount must be a positive number");
+        }
+        const targetDate = (_a = params.createdAt) !== null && _a !== void 0 ? _a : new Date();
+        // Find a systemWallet for this currency, fallback to any systemWallet, or create a default one
+        let [walletRow] = await db
+            .select()
+            .from(systemWallet)
+            .where(eq(systemWallet.currency, params.currency))
+            .limit(1);
+        if (!walletRow) {
+            [walletRow] = await db.select().from(systemWallet).limit(1);
+        }
+        if (!walletRow) {
+            const [inserted] = await db
+                .insert(systemWallet)
+                .values({
+                currency: params.currency,
+                address: "admin-system-wallet",
+                qrCode: "",
+                isActive: true,
+                createdAt: new Date(),
+                updatedAt: new Date(),
+            })
+                .returning();
+            walletRow = inserted;
+        }
+        const [created] = await db
+            .insert(deposit)
+            .values({
+            userId: params.userId,
+            systemWalletId: walletRow.id,
+            currency: params.currency,
+            amount: params.amount,
+            status: "APPROVED",
+            approvedAt: targetDate,
+            createdAt: targetDate,
+            updatedAt: targetDate,
+        })
+            .returning();
+        if (params.creditBalance !== false) {
+            await balanceService.incrementBalance(params.userId, params.currency, params.amount);
+        }
+        return created;
+    }
+    /**
+     * Admin: Delete a deposit record.
+     */
+    async adminDeleteDeposit(depositId) {
+        const [existing] = await db
+            .select()
+            .from(deposit)
+            .where(eq(deposit.id, depositId))
+            .limit(1);
+        if (!existing) {
+            throw new Error("Deposit not found");
+        }
+        await db.delete(deposit).where(eq(deposit.id, depositId));
+        return { success: true };
     }
 }

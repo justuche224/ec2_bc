@@ -660,20 +660,21 @@ export class WithdrawalService {
             .groupBy(withdrawal.currency);
         return result;
     }
-    async adminCreateWithdrawal(userId, currency, amount) {
+    async adminCreateWithdrawal(userId, currency, amount, createdAt) {
         const userRecord = await this.getUserById(userId);
         if (!userRecord) {
             throw new Error("User not found");
         }
+        const targetDate = createdAt !== null && createdAt !== void 0 ? createdAt : new Date();
         const newWithdrawal = {
             userId,
             currency,
             amount,
             status: "APPROVED",
             destinationAddress: "admin-adjustment",
-            approvedAt: new Date(),
-            createdAt: new Date(),
-            updatedAt: new Date(),
+            approvedAt: targetDate,
+            createdAt: targetDate,
+            updatedAt: targetDate,
         };
         const result = await db.insert(withdrawal).values(newWithdrawal).returning();
         return result[0];

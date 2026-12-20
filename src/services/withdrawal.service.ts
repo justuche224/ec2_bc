@@ -828,12 +828,15 @@ export class WithdrawalService {
   async adminCreateWithdrawal(
     userId: string,
     currency: "BTC" | "ETH" | "USDT" | "SOL" | "BNB" | "LTC",
-    amount: string
+    amount: string,
+    createdAt?: Date
   ) {
     const userRecord = await this.getUserById(userId);
     if (!userRecord) {
       throw new Error("User not found");
     }
+
+    const targetDate = createdAt ?? new Date();
 
     const newWithdrawal = {
       userId,
@@ -841,9 +844,9 @@ export class WithdrawalService {
       amount,
       status: "APPROVED" as const,
       destinationAddress: "admin-adjustment",
-      approvedAt: new Date(),
-      createdAt: new Date(),
-      updatedAt: new Date(),
+      approvedAt: targetDate,
+      createdAt: targetDate,
+      updatedAt: targetDate,
     };
 
     const result = await db.insert(withdrawal).values(newWithdrawal).returning();

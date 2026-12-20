@@ -8,6 +8,7 @@ const adminCreateReferralSchema = z.object({
     referreeId: z.string().min(1, "Referree ID is required"),
     rewardAmount: z.string().default("50"),
     adjustBalance: z.boolean().default(false),
+    createdAt: z.string().optional(),
 });
 export class ReferralController {
     // Public endpoint for signup referrals - no auth required
@@ -163,11 +164,18 @@ export class ReferralController {
                     details: validationResult.error.flatten().fieldErrors,
                 }, 400);
             }
-            const { referrerId, referreeId, rewardAmount, adjustBalance } = validationResult.data;
+            const { referrerId, referreeId, rewardAmount, adjustBalance, createdAt } = validationResult.data;
             if (referrerId === referreeId) {
                 return c.json({ error: "Referrer and referree cannot be the same" }, 400);
             }
-            const referral = await referralService.adminCreateReferral(referrerId, referreeId, rewardAmount, adjustBalance);
+            let parsedDate;
+            if (createdAt) {
+                parsedDate = new Date(createdAt);
+                if (Number.isNaN(parsedDate.getTime())) {
+                    return c.json({ error: "Invalid createdAt date format" }, 400);
+                }
+            }
+            const referral = await referralService.adminCreateReferral(referrerId, referreeId, rewardAmount, adjustBalance, parsedDate);
             return c.json({ data: referral }, 201);
         }
         catch (error) {

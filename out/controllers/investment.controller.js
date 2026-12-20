@@ -27,6 +27,7 @@ const adminCreateInvestmentSchema = z.object({
         invalid_type_error: "Invalid currency type",
     }),
     amount: z.number().positive("Amount must be positive"),
+    createdAt: z.string().optional(),
 });
 const uuidSchema = z.string().uuid("Invalid ID format");
 export class InvestmentController {
@@ -217,8 +218,15 @@ export class InvestmentController {
                     details: validationResult.error.flatten().fieldErrors,
                 }, 400);
             }
-            const { userId, planId, currency, amount } = validationResult.data;
-            const investment = await investmentService.adminCreateInvestment(userId, planId, currency, amount);
+            const { userId, planId, currency, amount, createdAt } = validationResult.data;
+            let parsedDate;
+            if (createdAt) {
+                parsedDate = new Date(createdAt);
+                if (Number.isNaN(parsedDate.getTime())) {
+                    return c.json({ error: "Invalid createdAt date format" }, 400);
+                }
+            }
+            const investment = await investmentService.adminCreateInvestment(userId, planId, currency, amount, parsedDate);
             return c.json({ data: investment }, 201);
         }
         catch (error) {

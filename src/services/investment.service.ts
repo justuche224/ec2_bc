@@ -208,7 +208,8 @@ export class InvestmentService {
     userId: string,
     planId: string,
     currency: Currency,
-    amount: number
+    amount: number,
+    createdAt?: Date
   ) {
     const plan = await plansService.getPlan(planId);
     if (!plan) {
@@ -219,6 +220,8 @@ export class InvestmentService {
     if (!userRecord) {
       throw new Error("User not found");
     }
+
+    const targetDate = createdAt ?? new Date();
 
     const newInvestment = {
       id: uuidv4(),
@@ -233,8 +236,8 @@ export class InvestmentService {
       noOfROI: plan.duration,
       profitPercent: plan.percentage,
       nextProfit: 0,
-      createdAt: new Date(),
-      updatedAt: new Date(),
+      createdAt: targetDate,
+      updatedAt: targetDate,
     };
 
     await db.insert(investments).values(newInvestment);

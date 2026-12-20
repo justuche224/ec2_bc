@@ -70,7 +70,7 @@ export class ReferralService {
             rank,
         };
     }
-    async adminCreateReferral(referrerId, referreeId, rewardAmount, adjustBalance) {
+    async adminCreateReferral(referrerId, referreeId, rewardAmount, adjustBalance, createdAt) {
         const referrer = await db
             .select()
             .from(user)
@@ -91,7 +91,7 @@ export class ReferralService {
             referrerId,
             referreeId,
             rewardAmount,
-            createdAt: new Date(),
+            createdAt: createdAt !== null && createdAt !== void 0 ? createdAt : new Date(),
         })
             .returning();
         if (adjustBalance && BigInt(rewardAmount) > 0) {

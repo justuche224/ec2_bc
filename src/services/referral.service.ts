@@ -89,7 +89,8 @@ export class ReferralService {
     referrerId: string,
     referreeId: string,
     rewardAmount: string,
-    adjustBalance: boolean
+    adjustBalance: boolean,
+    createdAt?: Date
   ) {
     const referrer = await db
       .select()
@@ -115,7 +116,7 @@ export class ReferralService {
         referrerId,
         referreeId,
         rewardAmount,
-        createdAt: new Date(),
+        createdAt: createdAt ?? new Date(),
       })
       .returning();
 
