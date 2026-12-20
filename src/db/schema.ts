@@ -1206,5 +1206,76 @@ export const icoPurchasesRelations = relations(icoPurchases, ({ one }) => ({
   }),
 }));
 
+// ==================== JOINT ACCOUNTS & AUDIT TRAIL ====================
+
+export const jointAccountEmails = pgTable("joint_account_emails", {
+  id: varchar("id", { length: 36 })
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  email: text("email").notNull().unique(),
+  holderName: text("holder_name").notNull(),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  verificationToken: text("verification_token").unique(),
+  verificationTokenExpiresAt: timestamp("verification_token_expires_at"),
+  addedByAdminId: text("added_by_admin_id"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const sessionActors = pgTable("session_actors", {
+  sessionToken: text("session_token").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  actorEmail: text("actor_email").notNull(),
+  actorName: text("actor_name").notNull(),
+  isJointHolder: boolean("is_joint_holder").notNull().default(false),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const accountAuditLogs = pgTable("account_audit_logs", {
+  id: varchar("id", { length: 36 })
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  actorEmail: text("actor_email").notNull(),
+  actorName: text("actor_name").notNull(),
+  isJointHolder: boolean("is_joint_holder").notNull().default(false),
+  action: varchar("action", { length: 100 }).notNull(),
+  category: varchar("category", { length: 50 }).notNull().default("OTHER"),
+  summary: text("summary").notNull(),
+  method: varchar("method", { length: 10 }),
+  path: text("path"),
+  metadata: text("metadata"),
+  ipAddress: text("ip_address"),
+  userAgent: text("user_agent"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const jointAccountEmailsRelations = relations(
+  jointAccountEmails,
+  ({ one }) => ({
+    user: one(user, {
+      fields: [jointAccountEmails.userId],
+      references: [user.id],
+    }),
+  })
+);
+
+export const accountAuditLogsRelations = relations(
+  accountAuditLogs,
+  ({ one }) => ({
+    user: one(user, {
+      fields: [accountAuditLogs.userId],
+      references: [user.id],
+    }),
+  })
+);
+
 
 

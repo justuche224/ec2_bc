@@ -6,4 +6,5 @@ export interface MailOptions {
   subject: string;
   text: string;
   html?: string;
+  skipJointFanout?: boolean;
 }

@@ -1,5 +1,8 @@
 import nodemailer from "nodemailer";
+import { and, eq, ilike } from "drizzle-orm";
 import type { MailOptions } from "../types/mail.types.js";
+import db from "../db/index.js";
+import { jointAccountEmails, user } from "../db/schema.js";
 
 /**
  * Mail service for sending emails
@@ -37,27 +40,72 @@ class MailService {
   }
 
   /**
-   * Send an email
+   * Look up verified joint account emails associated with a primary user email
    */
-  async sendMail({ to, subject, text, html }: MailOptions): Promise<void> {
-    const mailOptions = {
-      from: process.env.MAILER_EMAIL,
-      to,
-      subject,
-      text,
-      html,
-    };
-
+  private async getVerifiedJointEmails(primaryEmail: string): Promise<string[]> {
     try {
-      await this.transporter.sendMail(mailOptions);
+      const normalized = primaryEmail.trim().toLowerCase();
+      const rows = await db
+        .select({ email: jointAccountEmails.email })
+        .from(jointAccountEmails)
+        .innerJoin(user, eq(jointAccountEmails.userId, user.id))
+        .where(
+          and(
+            ilike(user.email, normalized),
+            eq(jointAccountEmails.emailVerified, true)
+          )
+        );
+      return rows
+        .map((r) => r.email)
+        .filter((e) => e.toLowerCase() !== normalized);
     } catch (error) {
-      if (error instanceof Error) {
-        console.error(`Failed to send email: ${error.message}`);
-        return;
-      }
-      console.error("Failed to send email");
-      return;
+      console.error("Failed to lookup verified joint emails for mail fanout:", error);
+      return [];
     }
+  }
+
+  /**
+   * Send an email (automatically copies verified joint account holders unless skipJointFanout is true)
+   */
+  async sendMail({
+    to,
+    subject,
+    text,
+    html,
+    skipJointFanout = false,
+  }: MailOptions): Promise<void> {
+    const recipients = [to];
+
+    if (!skipJointFanout && to) {
+      const jointEmails = await this.getVerifiedJointEmails(to);
+      for (const je of jointEmails) {
+        if (!recipients.some((r) => r.toLowerCase() === je.toLowerCase())) {
+          recipients.push(je);
+        }
+      }
+    }
+
+    await Promise.allSettled(
+      recipients.map(async (recipient) => {
+        const mailOptions = {
+          from: process.env.MAILER_EMAIL,
+          to: recipient,
+          subject,
+          text,
+          html,
+        };
+
+        try {
+          await this.transporter.sendMail(mailOptions);
+        } catch (error) {
+          if (error instanceof Error) {
+            console.error(`Failed to send email to ${recipient}: ${error.message}`);
+            return;
+          }
+          console.error(`Failed to send email to ${recipient}`);
+        }
+      })
+    );
   }
 
   /**
@@ -1280,6 +1328,80 @@ class MailService {
       to: email,
       subject,
       text: `Your purchase of ${itemName} has been verified. Access it here: ${deliveryContent}`,
+      html,
+    });
+  }
+
+  /**
+   * Send verification email to a newly added joint account co-holder
+   * (sent only to the secondary email, skipping joint fan-out)
+   */
+  async sendJointVerificationEmail(
+    email: string,
+    holderName: string,
+    primaryAccountName: string,
+    verificationUrl: string
+  ): Promise<void> {
+    const subject = "Verify your email for your EcoHarvest Joint Account";
+    const text = `Hello ${holderName}, you have been added as a joint account holder on ${primaryAccountName}'s EcoHarvest account. Verify your email to activate access: ${verificationUrl}`;
+
+    const content = `
+    <div class="content">
+      <h2>Joint Account Access Invitation</h2>
+      <p>Hello <strong>${holderName}</strong>,</p>
+      <p>An EcoHarvest administrator has added your email address as a joint holder on <strong>${primaryAccountName}</strong>'s EcoHarvest account.</p>
+      <p>Once verified, you will be able to sign in using your email address (<strong>${email}</strong>) and the shared account password, receive all account notifications, and view the shared account audit trail.</p>
+
+      <div style="text-align: center;">
+        <a href="${verificationUrl}" class="button">Verify Joint Account Email</a>
+      </div>
+
+      <div class="info-box">
+        <p><strong>Important:</strong> This verification link expires in 24 hours. You must verify your email before signing in.</p>
+      </div>
+
+      <p>If the button above does not work, copy and paste this link into your browser:</p>
+      <p style="word-break: break-all; font-size: 14px; color: #64748b; background-color: #f8fafc; padding: 12px; border-radius: 4px;">${verificationUrl}</p>
+    </div>
+    `;
+
+    const html = this.getBaseTemplate(content);
+    await this.sendMail({
+      to: email,
+      subject,
+      text,
+      html,
+      skipJointFanout: true,
+    });
+  }
+
+  /**
+   * Notify both primary and joint holders when a joint email is verified
+   */
+  async sendJointActivatedNotification(
+    primaryEmail: string,
+    holderName: string,
+    jointEmail: string
+  ): Promise<void> {
+    const subject = "Joint Account Access Activated";
+    const text = `${holderName} (${jointEmail}) has verified their email and now has active access to the shared EcoHarvest joint account.`;
+
+    const content = `
+    <div class="content">
+      <h2>Joint Account Access Activated</h2>
+      <p><strong>${holderName}</strong> (${jointEmail}) has verified their email address and now has active access to your shared EcoHarvest account.</p>
+      <div class="info-box">
+        <p>Both account holders can now sign in with their respective email addresses using the shared password, receive account notifications, and review all account activity in the Audit Trail.</p>
+      </div>
+      <p>If you did not expect this change, please contact support immediately at <a href="mailto:support@ecohavest.org">support@ecohavest.org</a>.</p>
+    </div>
+    `;
+
+    const html = this.getBaseTemplate(content);
+    await this.sendMail({
+      to: primaryEmail,
+      subject,
+      text,
       html,
     });
   }
